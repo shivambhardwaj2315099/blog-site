@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Blog Site – Search</title>
+  <style>
+    body        { font-family: Arial, sans-serif; max-width: 800px;
+                  margin: 40px auto; padding: 0 20px; background: #f5f5f5; }
+    h1          { color: #2c3e50; }
+    .card       { background: #fff; padding: 24px; border-radius: 8px;
+                  box-shadow: 0 2px 6px rgba(0,0,0,.1); margin-bottom: 24px; }
+    label       { display: block; font-weight: bold; margin-bottom: 4px; }
+    input       { width: 100%; padding: 8px; margin-bottom: 14px;
+                  border: 1px solid #ccc; border-radius: 4px; font-size: 14px; }
+    .row        { display: flex; gap: 16px; }
+    .row > div  { flex: 1; }
+    button      { padding: 10px 24px; background: #3498db; color: #fff;
+                  border: none; border-radius: 4px; cursor: pointer; font-size: 14px; }
+    button:hover{ background: #2980b9; }
+    #error      { color: red; margin-top: 8px; }
+    table       { width: 100%; border-collapse: collapse; background: #fff;
+                  border-radius: 8px; overflow: hidden;
+                  box-shadow: 0 2px 6px rgba(0,0,0,.1); }
+    th          { background: #2c3e50; color: #fff; padding: 10px 12px;
+                  text-align: left; font-size: 13px; }
+    td          { padding: 9px 12px; border-bottom: 1px solid #eee; font-size: 13px; }
+    tr:last-child td { border-bottom: none; }
+    .none       { text-align: center; padding: 20px; color: #999; }
+  </style>
+</head>
+<body>
+
+<h1>Blog Site – Search Blogs</h1>
+<p>US_04: Search by category, with optional date range filter.</p>
+
+<div class="card">
+  <label for="category">Category *</label>
+  <input type="text" id="category"
+         placeholder="e.g. Technology and Software Engineering Trends" />
+
+  <div class="row">
+    <div>
+      <label for="fromDate">From Date (optional)</label>
+      <input type="date" id="fromDate" />
+    </div>
+    <div>
+      <label for="toDate">To Date (optional)</label>
+      <input type="date" id="toDate" />
+    </div>
+  </div>
+
+  <button onclick="search()">Search</button>
+  <div id="error"></div>
+</div>
+
+<div id="resultsArea" style="display:none;">
+  <p id="count" style="margin-bottom:10px; color:#555;"></p>
+  <table>
+    <thead>
+      <tr>
+        <th>#</th>
+        <th>Blog Name</th>
+        <th>Category</th>
+        <th>Author</th>
+        <th>Created</th>
+      </tr>
+    </thead>
+    <tbody id="tableBody"></tbody>
+  </table>
+</div>
+
+<script>
+  async function search() {
+    const category = document.getElementById('category').value.trim();
+    const from     = document.getElementById('fromDate').value;
+    const to       = document.getElementById('toDate').value;
+    const errorEl  = document.getElementById('error');
+
+    // Reset
+    errorEl.textContent = '';
+    document.getElementById('resultsArea').style.display = 'none';
+
+    if (!category) {
+      errorEl.textContent = 'Please enter a category.';
+      return;
+    }
+    if ((from && !to) || (!from && to)) {
+      errorEl.textContent = 'Please provide both From and To dates, or leave both empty.';
+      return;
+    }
+    if (from && to && from > to) {
+      errorEl.textContent = '"From" date must be before "To" date.';
+      return;
+    }
+
+    // Choose endpoint: with dates → duration range endpoint, without → info endpoint
+    const url = (from && to)
+      ? `/api/v1.0/blogsite/blogs/get/${encodeURIComponent(category)}/${from}/${to}`
+      : `/api/v1.0/blogsite/blogs/info/${encodeURIComponent(category)}`;
+
+    try {
+      const res  = await fetch(url);
+      const data = await res.json();
+
+      if (!res.ok) {
+        errorEl.textContent = data.message || 'Error: ' + res.status;
+        return;
+      }
+
+      renderTable(data);
+    } catch (e) {
+      errorEl.textContent = 'Network error – make sure the server is running.';
+    }
+  }
+
+  function renderTable(blogs) {
+    const tbody = document.getElementById('tableBody');
+    tbody.innerHTML = '';
+
+    document.getElementById('count').textContent = `Found ${blogs.length} blog(s).`;
+    document.getElementById('resultsArea').style.display = 'block';
+
+    if (blogs.length === 0) {
+      tbody.innerHTML = '<tr><td colspan="5" class="none">No blogs found.</td></tr>';
+      return;
+    }
+
+    blogs.forEach((blog, i) => {
+      const tr = document.createElement('tr');
+      // createdTimestamp may be in different formats depending on which endpoint
+      const ts = blog.createdTimestamp
+        ? blog.createdTimestamp.toString().replace('T', ' ').substring(0, 16)
+        : '—';
+      tr.innerHTML = `
+        <td>${i + 1}</td>
+        <td>${esc(blog.blogName)}</td>
+        <td>${esc(blog.category)}</td>
+        <td>${esc(blog.authorName)}</td>
+        <td>${ts}</td>
+      `;
+      tbody.appendChild(tr);
+    });
+  }
+
+  // Simple HTML escaping to prevent XSS
+  function esc(str) {
+    if (!str) return '';
+    return str.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+  }
+</script>
+</body>
+</html>
